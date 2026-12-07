@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: call-allocation-service
+  namespace: call-allocation
+  labels:
+    app.kubernetes.io/name: call-allocation-service
+    app.kubernetes.io/instance: call-allocation-service
+    app.kubernetes.io/version: "0.1.0"
+spec:
+  # State lives in memory, so the service must run as a single instance.
+  replicas: 1
+  strategy:
+    # Recreate stops the old pod before starting the new one. A RollingUpdate
+    # would run two pods side by side, each with its own in-memory state, and
+    # the Service would split traffic between them.
+    type: Recreate
+  # Selector labels are immutable, so they leave out the version.
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: call-allocation-service
+      app.kubernetes.io/instance: call-allocation-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: call-allocation-service
+        app.kubernetes.io/instance: call-allocation-service
+        app.kubernetes.io/version: "0.1.0"
+    spec:
+      # The service never talks to the Kubernetes API.
+      automountServiceAccountToken: false
+      # Longer than the app's 10s shutdown timeout, so in-flight requests
+      # finish before the kubelet sends SIGKILL.
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsNonRoot: true
+        # The image's USER is a name ("nonroot"); the kubelet needs a numeric
+        # UID to verify runAsNonRoot, otherwise it refuses to start the pod.
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          # A fixed tag, loaded into kind with "kind load docker-image".
+          # IfNotPresent makes the kubelet use that local copy instead of
+          # trying to pull from a registry.
+          image: call-allocation-service:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PORT
+              value: "8080"
+            - name: LOG_LEVEL
+              value: info
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          # Lenient on purpose: a restart wipes every node and active call,
+          # so only restart after about a minute of failures.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            # Memory limit only: a CPU limit would throttle request latency,
+            # while a memory leak should get the pod restarted.
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
