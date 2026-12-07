@@ -1,3 +1,4 @@
+# Design Note
 ## Context and scope
 The Call Allocation Service decides which conferencing node hosts each call.
 Nodes push capacity reports. Clients request a node per call, get the same node
