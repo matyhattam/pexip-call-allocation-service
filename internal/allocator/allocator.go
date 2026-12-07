@@ -57,6 +57,7 @@ type Allocator struct {
 	calls map[string]call
 }
 
+// New returns an empty Allocator.
 func New() *Allocator {
 	return &Allocator{
 		nodes: make(map[string]*node),
@@ -159,6 +160,8 @@ func (a *Allocator) Allocate(callID, region string) (nodeID string, err error) {
 	return best.report.ID, nil
 }
 
+// EndCall ends an active call. The callID can then be allocated again from
+// scratch.
 func (a *Allocator) EndCall(callID string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
